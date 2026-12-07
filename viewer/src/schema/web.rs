@@ -8,13 +8,13 @@ use url::Url;
 use crate::{
     github::{API, GithubApi},
     settings::{GithubSchemaBranch, GithubSchemaLocation},
-    utils::{GameVersion, fetch_url, fetch_url_str},
+    utils::{GameVersion, fetch_url_str},
 };
 
 use super::provider::SchemaProvider;
 
 pub struct WebProvider {
-    base_urls: Vec<String>,
+    base_url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -62,16 +62,20 @@ pub struct GithubPullRequestFile {
 
 impl WebProvider {
     pub fn new(base_url: String) -> Self {
-        WebProvider {
-            base_urls: vec![base_url],
-        }
+        WebProvider { base_url }
     }
 
     pub fn new_github(location: &GithubSchemaLocation) -> anyhow::Result<Self> {
         let base_url = Url::parse(&location.base_url())?;
-        let urls = github_request_urls(&base_url, prefer_direct_github())?;
+        let host = base_url
+            .host_str()
+            .ok_or_else(|| anyhow::anyhow!("GitHub URL 缺少主机名"))?;
+        if base_url.scheme() != "https" || !host.eq_ignore_ascii_case("raw.githubusercontent.com") {
+            anyhow::bail!("GitHub URL 不受信任")
+        }
+
         Ok(WebProvider {
-            base_urls: urls.into_iter().map(Into::into).collect(),
+            base_url: base_url.into(),
         })
     }
 
@@ -204,19 +208,8 @@ impl WebProvider {
 #[async_trait(?Send)]
 impl SchemaProvider for WebProvider {
     async fn get_schema_text(&self, name: &str) -> anyhow::Result<String> {
-        let mut failures = Vec::new();
-        for base_url in &self.base_urls {
-            let url = format!("{}/{name}.yml", base_url.trim_end_matches('/'));
-            match fetch_url_str(&url).await {
-                Ok(text) => return Ok(text),
-                Err(error) => {
-                    log::debug!("表定义下载失败, 正在尝试备用地址: {url}: {error}");
-                    failures.push(error.to_string());
-                }
-            }
-        }
-
-        anyhow::bail!("所有表定义地址均下载失败: {}", failures.join("; "))
+        let url = format!("{}/{name}.yml", self.base_url.trim_end_matches('/'));
+        fetch_url_str(&url).await
     }
 
     fn can_save_schemas(&self) -> bool {
@@ -229,52 +222,5 @@ impl SchemaProvider for WebProvider {
 
     async fn save_schema(&self, _name: &str, _text: &str) -> anyhow::Result<()> {
         unreachable!("此提供程序不支持保存模式");
-    }
-}
-
-fn github_request_urls(remote_url: &Url, prefer_direct: bool) -> anyhow::Result<[Url; 2]> {
-    let host = remote_url
-        .host_str()
-        .ok_or_else(|| anyhow::anyhow!("GitHub URL 缺少主机名"))?;
-    if remote_url.scheme() != "https"
-        || !(host.eq_ignore_ascii_case("api.github.com")
-            || host.eq_ignore_ascii_case("raw.githubusercontent.com"))
-    {
-        anyhow::bail!("GitHub URL 不受信任")
-    }
-
-    let mut mirror_url = Url::parse(crate::GITHUB_MIRROR_URL)?;
-    mirror_url.set_path(&format!("/{host}{}", remote_url.path()));
-    mirror_url.set_query(remote_url.query());
-    if prefer_direct {
-        Ok([remote_url.clone(), mirror_url])
-    } else {
-        Ok([mirror_url, remote_url.clone()])
-    }
-}
-
-async fn fetch_github_url(remote_url: &Url) -> anyhow::Result<Vec<u8>> {
-    let mut failures = Vec::new();
-    for url in github_request_urls(remote_url, prefer_direct_github())? {
-        match fetch_url(url.as_str()).await {
-            Ok(bytes) => return Ok(bytes),
-            Err(error) => {
-                log::debug!("GitHub 请求失败, 正在尝试备用地址: {url}: {error}");
-                failures.push(error.to_string());
-            }
-        }
-    }
-
-    anyhow::bail!("所有 GitHub 地址均请求失败: {}", failures.join("; "))
-}
-
-fn prefer_direct_github() -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        ureq::Proxy::try_from_env().is_some()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        false
     }
 }

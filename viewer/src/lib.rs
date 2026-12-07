@@ -70,7 +70,6 @@ pub const APP_VERSION: &str = env!("EXDVIEWER_VERSION");
 pub const SCHEMA_REPO_URL: &str = "https://github.com/xivdev/EXDSchema";
 pub const REPO_URL: &str = "https://github.com/AtmoOmen/EXDViewer";
 pub const UPDATE_REPO_URL: &str = "https://github.com/AtmoOmen/EXDViewer";
-pub const GITHUB_MIRROR_URL: &str = "https://gh.atmoomen.top";
 pub const AUTHOR_URL: &str = "https://github.com/WorkingRobot";
 pub const KOFI_URL: &str = "https://ko-fi.com/camora";
 
@@ -85,7 +84,7 @@ pub const CREATE_PAT_URL: &str =
 /// anything at all.
 pub const DEFAULT_API_URL: &str = "https://xiviewer.app/api";
 pub const DEFAULT_SCHEMA_URL: &str =
-    "https://gh.atmoomen.top/raw.githubusercontent.com/xivdev/EXDSchema/refs/heads/latest";
+    "https://raw.githubusercontent.com/xivdev/EXDSchema/refs/heads/latest";
 pub const DEFAULT_GITHUB_REPO: (&str, &str) = ("xivdev", "EXDSchema");
 
 shadow!(build);

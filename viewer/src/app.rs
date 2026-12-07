@@ -2187,7 +2187,7 @@ impl eframe::App for App {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn check_for_updates(event_tx: Sender<UpdateEvent>, ctx: egui::Context) {
-    let source = match GithubUpdateSource::new(crate::UPDATE_REPO_URL, crate::GITHUB_MIRROR_URL) {
+    let source = match GithubUpdateSource::new(crate::UPDATE_REPO_URL) {
         Ok(source) => source,
         Err(error) => {
             log::debug!("无法初始化 GitHub 更新源: {error}");
@@ -2272,7 +2272,7 @@ fn apply_update(
     event_tx: Sender<UpdateEvent>,
     ctx: egui::Context,
 ) {
-    let source = match GithubUpdateSource::new(crate::UPDATE_REPO_URL, crate::GITHUB_MIRROR_URL) {
+    let source = match GithubUpdateSource::new(crate::UPDATE_REPO_URL) {
         Ok(source) => source,
         Err(error) => {
             log::warn!("无法初始化 GitHub 更新源: {error}");

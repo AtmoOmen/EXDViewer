@@ -29,16 +29,14 @@ struct GithubReleaseAsset {
 }
 
 pub(crate) struct GithubUpdateSource {
-    mirror_url: Url,
     repository: String,
     metadata_agent: ureq::Agent,
     download_agent: ureq::Agent,
-    prefer_direct: bool,
     releases: Mutex<Option<Vec<GithubRelease>>>,
 }
 
 impl GithubUpdateSource {
-    pub(crate) fn new(repository_url: &str, mirror_url: &str) -> Result<Self, Error> {
+    pub(crate) fn new(repository_url: &str) -> Result<Self, Error> {
         let repository_url = Url::parse(repository_url)?;
         let host = repository_url
             .host_str()
@@ -54,26 +52,9 @@ impl GithubUpdateSource {
             return Err(Error::Other("GitHub 更新仓库路径为空".to_owned()));
         }
 
-        let mut mirror_url = Url::parse(mirror_url)?;
-        if mirror_url.scheme() != "https" {
-            return Err(Error::Other("GitHub 镜像必须使用 HTTPS".to_owned()));
-        }
-        mirror_url.set_path("/");
-        mirror_url.set_query(None);
-
         let proxy = ureq::Proxy::try_from_env();
-        let prefer_direct = proxy.is_some();
-        log::info!(
-            "更新网络将优先使用{}",
-            if prefer_direct {
-                "系统代理访问 GitHub"
-            } else {
-                "GitHub 镜像"
-            }
-        );
 
         Ok(Self {
-            mirror_url,
             repository,
             metadata_agent: ureq::Agent::config_builder()
                 .proxy(proxy.clone())
@@ -90,7 +71,6 @@ impl GithubUpdateSource {
                 .timeout_recv_response(Some(RESPONSE_TIMEOUT))
                 .build()
                 .into(),
-            prefer_direct,
             releases: Mutex::new(None),
         })
     }
@@ -177,32 +157,13 @@ impl GithubUpdateSource {
     }
 
     fn download_metadata(&self, remote_url: &Url, accept: &str) -> Result<String, Error> {
-        let mut failures = Vec::new();
-        for url in self.request_urls(remote_url)? {
-            let result = (|| {
-                let mut response = self
-                    .metadata_agent
-                    .get(url.as_str())
-                    .header("Accept", accept)
-                    .call()?;
-                Ok::<_, Error>(response.body_mut().read_to_string()?)
-            })();
-            match result {
-                Ok(body) => {
-                    log::debug!("更新元数据请求成功: {url}");
-                    return Ok(body);
-                }
-                Err(error) => {
-                    log::debug!("更新元数据请求失败: {url}: {error}");
-                    failures.push(error.to_string());
-                }
-            }
-        }
-
-        Err(Error::Other(format!(
-            "所有更新地址均请求失败: {}",
-            failures.join("; ")
-        )))
+        validate_github_url(remote_url)?;
+        let mut response = self
+            .metadata_agent
+            .get(remote_url.as_str())
+            .header("Accept", accept)
+            .call()?;
+        Ok(response.body_mut().read_to_string()?)
     }
 
     fn download_asset(
@@ -212,73 +173,39 @@ impl GithubUpdateSource {
         expected_size: u64,
         progress_sender: Option<Sender<i16>>,
     ) -> Result<(), Error> {
-        let mut failures = Vec::new();
-        for url in self.request_urls(remote_url)? {
-            let result = (|| {
-                let (_, body) = self.download_agent.get(url.as_str()).call()?.into_parts();
-                let mut file = File::create(file_path)?;
-                let mut reader = body.into_reader();
-                let mut buffer = vec![0; UPDATE_PACKAGE_CHUNK_SIZE];
-                let mut downloaded = 0_u64;
-                let mut last_progress = 0;
+        validate_github_url(remote_url)?;
+        let (_, body) = self
+            .download_agent
+            .get(remote_url.as_str())
+            .call()?
+            .into_parts();
+        let mut file = File::create(file_path)?;
+        let mut reader = body.into_reader();
+        let mut buffer = vec![0; UPDATE_PACKAGE_CHUNK_SIZE];
+        let mut downloaded = 0_u64;
+        let mut last_progress = 0;
 
-                loop {
-                    let size = reader.read(&mut buffer)?;
-                    if size == 0 {
-                        break;
-                    }
+        loop {
+            let size = reader.read(&mut buffer)?;
+            if size == 0 {
+                break;
+            }
 
-                    file.write_all(&buffer[..size])?;
-                    downloaded += size as u64;
+            file.write_all(&buffer[..size])?;
+            downloaded += size as u64;
 
-                    if expected_size > 0 {
-                        let progress =
-                            (downloaded.saturating_mul(100) / expected_size).min(100) as i16;
-                        if progress > last_progress {
-                            last_progress = progress;
-                            if let Some(progress_sender) = &progress_sender {
-                                let _ = progress_sender.send(progress);
-                            }
-                        }
-                    }
-                }
-
-                Ok::<_, Error>(())
-            })();
-            match result {
-                Ok(()) => return Ok(()),
-                Err(error) => {
-                    log::warn!("更新包下载地址失败, 正在尝试备用地址: {url}: {error}");
-                    failures.push(error.to_string());
+            if expected_size > 0 {
+                let progress = (downloaded.saturating_mul(100) / expected_size).min(100) as i16;
+                if progress > last_progress {
+                    last_progress = progress;
                     if let Some(progress_sender) = &progress_sender {
-                        let _ = progress_sender.send(0);
+                        let _ = progress_sender.send(progress);
                     }
                 }
             }
         }
 
-        Err(Error::Other(format!(
-            "所有更新包地址均下载失败: {}",
-            failures.join("; ")
-        )))
-    }
-
-    fn mirror_url(&self, remote_url: &Url) -> Result<Url, Error> {
-        validate_github_url(remote_url)?;
-        let host = remote_url.host_str().unwrap();
-        let mut mirror_url = self.mirror_url.clone();
-        mirror_url.set_path(format!("/{host}{}", remote_url.path()).as_str());
-        mirror_url.set_query(remote_url.query());
-        Ok(mirror_url)
-    }
-
-    fn request_urls(&self, remote_url: &Url) -> Result<[Url; 2], Error> {
-        let mirror_url = self.mirror_url(remote_url)?;
-        if self.prefer_direct {
-            Ok([remote_url.clone(), mirror_url])
-        } else {
-            Ok([mirror_url, remote_url.clone()])
-        }
+        Ok(())
     }
 }
 

@@ -1,5 +1,13 @@
 name: Build Native
-on: push
+on:
+  push:
+    tags:
+      - 'CN-*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   build:
@@ -32,14 +40,6 @@ jobs:
             target: aarch64-pc-windows-msvc
             binary-ext: .exe
 
-          - os-name: osx-x64
-            runs-on: macOS-latest
-            target: x86_64-apple-darwin
-
-          - os-name: osx-arm64
-            runs-on: macOS-latest
-            target: aarch64-apple-darwin
-
     runs-on: ${{ matrix.platform.runs-on }}
 
     steps:
@@ -67,7 +67,7 @@ jobs:
           mv -f target/${{ matrix.platform.target }}/release/viewer${{ matrix.platform.binary-ext }} xiviewer-${{ matrix.platform.os-name }}${{ matrix.platform.binary-ext }}
 
       - name: Attest
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
             xiviewer-${{ matrix.platform.os-name }}${{ matrix.platform.binary-ext }}
@@ -79,9 +79,63 @@ jobs:
           path: |
             xiviewer-${{ matrix.platform.os-name }}${{ matrix.platform.binary-ext }}
 
+  build-osx:
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+
+    name: Build - osx
+    runs-on: macOS-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache cargo & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: osx-native
+
+      - name: Build
+        env:
+          EXDVIEWER_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          cargo build --locked --release --bin viewer --target aarch64-apple-darwin --target x86_64-apple-darwin
+          strip target/aarch64-apple-darwin/release/viewer target/x86_64-apple-darwin/release/viewer
+          mv -f target/aarch64-apple-darwin/release/viewer xiviewer-osx-arm64
+          mv -f target/x86_64-apple-darwin/release/viewer xiviewer-osx-x64
+
+      - name: Attest
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            xiviewer-osx-arm64
+            xiviewer-osx-x64
+
+      - name: Upload osx-arm64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiviewer-osx-arm64
+          path: xiviewer-osx-arm64
+
+      - name: Upload osx-x64 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xiviewer-osx-x64
+          path: xiviewer-osx-x64
+
   release:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'CN-')
-    needs: build
+    needs: [build, build-osx]
     runs-on: windows-latest
     permissions:
       contents: write

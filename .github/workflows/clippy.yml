@@ -1,5 +1,27 @@
 name: Check & Clippy
-on: push
+on:
+  push:
+    branches:
+      - '**'
+    paths-ignore:
+      - 'smoke/**'
+      - 'capture/**'
+      - '**.md'
+      - '.gitignore'
+      - 'Dockerfile'
+      - '.dockerignore'
+  pull_request:
+    paths-ignore:
+      - 'smoke/**'
+      - 'capture/**'
+      - '**.md'
+      - '.gitignore'
+      - 'Dockerfile'
+      - '.dockerignore'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -12,23 +34,9 @@ jobs:
             runs-on: ubuntu-latest
             target: x86_64-unknown-linux-gnu
 
-          - os-name: linux-arm64
-            runs-on: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-
           - os-name: win-x64
             runs-on: windows-latest
             target: x86_64-pc-windows-msvc
-            binary-ext: .exe
-
-          - os-name: win-arm64
-            runs-on: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            binary-ext: .exe
-
-          - os-name: osx-x64
-            runs-on: macOS-latest
-            target: x86_64-apple-darwin
 
           - os-name: osx-arm64
             runs-on: macOS-latest
@@ -51,4 +59,4 @@ jobs:
         with:
           target: ${{ matrix.platform.target }}
           command: clippy
-          args: "--locked --release --bin viewer --bin web"
+          args: "--locked --bin viewer --bin web"

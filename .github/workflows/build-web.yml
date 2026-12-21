@@ -1,19 +1,143 @@
 name: Build Docker Web Image
 on:
   push:
-    # Nothing under these can change the image, and a full build is ~30 minutes.
+    branches:
+      - CN
+    tags:
+      - 'CN-*'
     paths-ignore:
       - 'smoke/**'
       - 'capture/**'
       - '**.md'
       - '.gitignore'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Push image to GHCR
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/exdviewer-web
 
 jobs:
-  build-and-push-image:
+  build-backend:
+    name: Build Web Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Pull rust:alpine builder image
+        id: rust-image
+        run: |
+          docker pull rust:alpine
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' rust:alpine | sed 's/.*@//')"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/exdviewer-web-backend/cargo-registry
+            ~/.cache/exdviewer-web-backend/cargo-git
+            target
+          key: web-backend-alpine-${{ steps.rust-image.outputs.digest }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+          restore-keys: |
+            web-backend-alpine-${{ steps.rust-image.outputs.digest }}-
+            web-backend-alpine-
+
+      - name: Build web binary
+        run: |
+          mkdir -p "$HOME/.cache/exdviewer-web-backend/cargo-registry" \
+                   "$HOME/.cache/exdviewer-web-backend/cargo-git" \
+                   out
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "$PWD:/app" \
+            -v "$HOME/.cache/exdviewer-web-backend/cargo-registry:/usr/local/cargo/registry" \
+            -v "$HOME/.cache/exdviewer-web-backend/cargo-git:/usr/local/cargo/git" \
+            -w /app \
+            rust:alpine \
+            sh -eu -c '
+              apk add --no-cache musl-dev
+              cargo build --locked --bin web --release
+              cp target/release/web out/web
+              chown -R "$HOST_UID:$HOST_GID" /app/target /app/out /usr/local/cargo/registry /usr/local/cargo/git
+            '
+
+      - name: Upload web binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-binary
+          path: out/web
+          retention-days: 1
+
+  build-frontend:
+    name: Build Web Frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Cache built static assets
+        id: static-cache
+        uses: actions/cache@v4
+        with:
+          path: dist/static
+          key: web-static-v1-${{ hashFiles('Cargo.lock', '.cargo/config.toml', 'viewer/**', 'deps/**', 'shaders/**', 'shadermerge/**', 'glyphnames/**', 'luadec/**', 'pathlist/**') }}
+
+      - name: Install Rust toolchain
+        if: steps.static-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo & target
+        if: steps.static-cache.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: web-frontend-wasm32
+
+      - name: Install Trunk
+        if: steps.static-cache.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@trunk
+
+      - name: Cache Trunk tools
+        if: steps.static-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trunk
+          key: web-trunk-tools-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            web-trunk-tools-
+
+      - name: Build frontend with Trunk
+        if: steps.static-cache.outputs.cache-hit != 'true'
+        run: trunk build --config viewer -d "$PWD/dist/static" --release -M true
+
+      - name: Upload static assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-static
+          path: dist/static
+          retention-days: 1
+
+  publish-image:
+    name: Publish Docker Image
+    needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -22,15 +146,34 @@ jobs:
       attestations: write
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download web binary
+        uses: actions/download-artifact@v4
         with:
-          submodules: recursive
+          name: web-binary
+          path: docker-context
+
+      - name: Download static assets
+        uses: actions/download-artifact@v4
+        with:
+          name: web-static
+          path: docker-context/static
+
+      - name: Prepare Docker context
+        run: |
+          chmod +x docker-context/web
+          cat <<'EOF' > docker-context/Dockerfile
+          FROM alpine
+          WORKDIR /app
+          COPY web web
+          COPY static static
+          CMD ["./web"]
+          EOF
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to registry
+        if: github.event_name != 'workflow_dispatch' || inputs.push
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
@@ -52,13 +195,14 @@ jobs:
         id: push
         uses: docker/build-push-action@v5
         with:
-          push: true
+          context: docker-context
+          file: docker-context/Dockerfile
+          push: ${{ github.event_name != 'workflow_dispatch' || inputs.push }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Attest image
+        if: github.event_name != 'workflow_dispatch' || inputs.push
         uses: actions/attest-build-provenance@v2
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}

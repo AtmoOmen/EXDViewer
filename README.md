@@ -3,8 +3,6 @@
 
 [![Native Build](https://img.shields.io/github/actions/workflow/status/AtmoOmen/EXDViewer/build-native.yml?style=for-the-badge&label=Native%20Build
 )](https://github.com/AtmoOmen/EXDViewer/releases)
-[![Web Build](https://img.shields.io/github/actions/workflow/status/AtmoOmen/EXDViewer/build-web.yml?style=for-the-badge&label=Web%20Build
-)](https://github.com/AtmoOmen/EXDViewer/pkgs/container/exdviewer-web)
 [![License](https://img.shields.io/github/license/AtmoOmen/EXDViewer?style=for-the-badge&)](/LICENSE)
 [![FFXIV Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fexd.camora.dev%2Fapi%2F4e9a232b%2Fversions&query=latest&style=for-the-badge&label=Latest%20XIV%20Version
 )](https://thaliak.xiv.dev/repository/4e9a232b)
@@ -14,7 +12,6 @@ EXDViewer 是一个现代化、快速且易用的工具，用于浏览《最终�
 ## 功能特性
 
 - **Web 与原生双支持**：即刻使用 [exd.camora.dev](https://exd.camora.dev) 在线版，或下载[原生客户端](https://github.com/AtmoOmen/EXDViewer/releases)
-- **轻松部署**：通过 Docker 自行托管 Web 实例
 - **高性能**：高效处理所有数据表，即使是 `Item`、`Action`、`Quest` 等巨型表也毫无压力
 - **EXDSchema 支持**：与 [EXDSchema](https://github.com/xivdev/EXDSchema) 深度集成，支持增强数据探索和动态在线模式编辑
 - **高级过滤**：支持简单、模糊、复杂等多种过滤方式，快速定位目标数据
@@ -27,18 +24,7 @@ EXDViewer 是一个现代化、快速且易用的工具，用于浏览《最终�
 
 ### 本地运行
 
-在 [Releases 页面](https://github.com/AtmoOmen/EXDViewer/releases) 下载对应平台的预编译二进制文件。
-
-### 通过 Docker 自托管
-
-使用 Docker 自行部署网站：
-
-```bash
-docker pull ghcr.io/atmoomen/exdviewer-web:main
-docker run -p 8080:80 ghcr.io/atmoomen/exdviewer-web:main
-```
-
-然后在浏览器中打开 [http://localhost:8080](http://localhost:8080)。稍等几秒加载最新游戏版本后，在设置中将 API 地址设为 `http://localhost:8080/api`。
+根据 Windows 设备的处理器架构，在 [Releases 页面](https://github.com/AtmoOmen/EXDViewer/releases) 下载 x64 或 ARM64 版本。
 
 ## 什么是 EXD 文件
 
@@ -80,7 +66,7 @@ EXDViewer 内置了 MCP 服务器，允许 AI 工具（如 Claude Code、Cursor 
 }
 ```
 
-Windows 的分发产物是 `xiviewer-win-x64.exe` / `xiviewer-win-arm64.exe`，Velopack 安装后一般位于 `%LOCALAPPDATA%\EXDViewer\current\viewer.exe`；Linux 与 macOS 对应 `xiviewer-linux-*`、`xiviewer-osx-*`。
+直接下载的可执行文件名为 `xiviewer-win-x64.exe` 或 `xiviewer-win-arm64.exe`。通过 Velopack 安装后，程序通常位于 `%LOCALAPPDATA%\EXDViewer\current\viewer.exe`。
 
 ### 可用工具
 

@@ -419,8 +419,8 @@ impl McpHandler {
             object.remove("image_base64");
         }
         Ok(CallToolResult::success(vec![
-            Content::text(metadata.to_string()),
-            Content::image(png, "image/png"),
+            ContentBlock::text(metadata.to_string()),
+            ContentBlock::image(png, "image/png"),
         ]))
     }
 
@@ -453,7 +453,7 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -477,7 +477,7 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "批量检查资源路径是否存在, 最多一次检查 500 个路径")]
@@ -493,7 +493,7 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -516,7 +516,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -537,7 +537,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "识别并结构化解析没有路径名的哈希资源, 支持上游新增的资源格式")]
@@ -558,7 +558,7 @@ impl McpHandler {
                 Self::heavy_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -609,7 +609,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -634,7 +634,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "列出所有可用的游戏数据表，支持模糊搜索、分页和杂项表开关")]
@@ -653,7 +653,7 @@ impl McpHandler {
                 Self::light_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -672,12 +672,12 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "检查 MCP 服务器健康状态")]
     async fn health_check(&self) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![Content::text(
+        Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({
                 "status": "ok",
                 "language": format!("{:?}", self.language),
@@ -729,7 +729,7 @@ impl McpHandler {
             }),
         };
 
-        Ok(CallToolResult::success(vec![Content::text(
+        Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::json!({
                 "data_source": version_info,
                 "schema_source": schema_info
@@ -746,7 +746,7 @@ impl McpHandler {
         Parameters(params): Parameters<ValidateFilterParams>,
     ) -> Result<CallToolResult, McpError> {
         let result = super::process_validate_filter(&params.expression);
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "校验模式 YAML 文本是否符合 EXDSchema JSON Schema 规范")]
@@ -760,7 +760,7 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -789,7 +789,7 @@ impl McpHandler {
                 Self::heavy_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "把数据表导出为 .csv, 默认导出全表, 也可按复杂筛选 DSL 只导出指定的行与列")]
@@ -811,7 +811,7 @@ impl McpHandler {
                 Self::heavy_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -834,7 +834,7 @@ impl McpHandler {
                 Self::heavy_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "查询哪些表的模式中声明了指向目标表的关系")]
@@ -850,7 +850,7 @@ impl McpHandler {
                 Self::heavy_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(description = "按 schema 关系解析链接列并返回目标行, 支持条件链接和目标列筛选")]
@@ -872,7 +872,7 @@ impl McpHandler {
                 Self::medium_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -890,7 +890,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -911,7 +911,7 @@ impl McpHandler {
                 Self::asset_index_timeout(),
             )
             .await?;
-        Ok(CallToolResult::success(vec![Content::text(result)]))
+        Ok(CallToolResult::success(vec![ContentBlock::text(result)]))
     }
 
     #[tool(
@@ -940,8 +940,8 @@ impl McpHandler {
     instructions = "EXDViewer MCP server，提供 FFXIV 游戏数据表、模式和游戏资源访问能力。资源路径搜索使用 list_asset_paths，读取原始字节使用 read_asset 或 read_asset_by_hash，结构化解析使用 inspect_asset 或 inspect_asset_by_hash，把纹理、图像、模型、布局、字体与图标字体画成图片使用 render_asset，批量导出资源使用 export_asset，按材质反查引用它的界面布局使用 find_uld_using_texture；不确定表名使用 list_sheets.query；构造筛选前先用 get_sheet_schema 看字段名；行级条件筛选用 query_rows.filter，搜索某段文字用 `* *= \"关键词\"`；已知 row_id 后用 get_row 精确取行；整表或筛选结果落盘使用 export_sheet；图标集合用 list_icon_sets 与 get_icon_set，单个图标的图片、路径与使用位置用 get_icon；宽表使用 columns 限制返回列；默认 compact 输出，需要字符串原始字节等完整信息时使用 detailed"
 )]
 impl ServerHandler for McpHandler {
-    fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(rmcp::model::Implementation::from_build_env())
             .with_instructions(
                 "EXDViewer MCP 服务器，提供 FFXIV 游戏数据表和游戏资源工具。\

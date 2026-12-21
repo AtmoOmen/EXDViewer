@@ -1925,7 +1925,7 @@ pub fn start(config: BackendConfig) -> McpHandle {
 
                 let config =
                     rmcp::transport::streamable_http_server::StreamableHttpServerConfig::default()
-                        .with_stateful_mode(false)
+                        .with_legacy_session_mode(false)
                         .with_cancellation_token(ct.child_token());
 
                 let service =

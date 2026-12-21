@@ -147,7 +147,7 @@ blocking = "1"
 env_logger = "0.11"
 poll-promise = { version = "0.3", features = ["smol"] }
 tokio = { version = "1", features = ["rt", "net", "macros", "sync"] }
-rmcp = { version = "1.6", default-features = false, features = [
+rmcp = { version = "3.16", default-features = false, features = [
     "server",
     "macros",
     "transport-streamable-http-server",
